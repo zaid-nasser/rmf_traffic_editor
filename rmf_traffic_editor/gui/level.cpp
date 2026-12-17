@@ -1109,6 +1109,7 @@ void Level::draw(
 {
   printf("Level::draw()\n");
   vertex_radius = 0.1;
+  QGraphicsRectItem* default_canvas = nullptr;
 
   if (!coordinate_system.is_global())
   {
@@ -1132,14 +1133,31 @@ void Level::draw(
       const double w = x_meters / drawing_meters_per_pixel;
       const double h = y_meters / drawing_meters_per_pixel;
       scene->setSceneRect(QRectF(0, 0, w, h));
-      scene->addRect(0, 0, w, h, Qt::NoPen, Qt::white);
+      default_canvas = scene->addRect(0, 0, w, h, Qt::NoPen, Qt::white);
     }
   }
 
   draw_polygons(scene);
 
   for (auto& layer : layers)
+  {
     layer.draw(scene, drawing_meters_per_pixel, coordinate_system);
+    // Use the generated floorplan bounds only for our Cartesian maps.
+    if (coordinate_system.value == CoordinateSystem::CartesianMeters &&
+      drawing_filename.empty() && layer.name == "hybrid_floorplan" &&
+      layer.visible && !layer.pixmap.isNull() && layer.scene_item)
+    {
+      const QRectF bounds = layer.scene_item->sceneBoundingRect();
+      if (!bounds.isEmpty())
+      {
+        const double pad = 1.0 / drawing_meters_per_pixel;
+        const QRectF canvas = bounds.adjusted(-pad, -pad, pad, pad);
+        scene->setSceneRect(canvas);
+        if (default_canvas)
+          default_canvas->setRect(canvas);
+      }
+    }
+  }
 
   if (rendering_options.show_models)
   {

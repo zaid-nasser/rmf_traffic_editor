@@ -193,6 +193,25 @@ void MapView::zoom_fit(int level_idx)
     t.scale(viewport_scale, y_flip * viewport_scale);
     setTransform(t);
 
+    if (building.coordinate_system.value == CoordinateSystem::CartesianMeters &&
+      level->drawing_filename.empty() && scene())
+    {
+      for (const auto& layer : level->layers)
+      {
+        if (layer.name == "hybrid_floorplan" && layer.visible &&
+          !layer.pixmap.isNull())
+        {
+          const QRectF bounds = scene()->sceneRect();
+          if (!bounds.isEmpty())
+          {
+            fitInView(bounds, Qt::KeepAspectRatio);
+            centerOn(bounds.center());
+            return;
+          }
+        }
+      }
+    }
+
     // compute center of all vertices on the active level
     const size_t n_vertex = level->vertices.size();
     if (n_vertex > 0)
