@@ -16,6 +16,7 @@ setup(
         'building_map_generator',
         'building_map_model_downloader',
         'building_map_converter',
+        'blender_to_building_map',
         'model_downloader',
         'pit_crew'],
     py_modules=[],
@@ -51,6 +52,8 @@ setup(
     scripts=[],
     entry_points={
         'console_scripts': [
+            'blender_to_building_map = '
+            'blender_to_building_map.converter:main',
             'building_crowdsim = '
             'building_crowdsim.building_crowdsim:main',
             'building_map_server = '
