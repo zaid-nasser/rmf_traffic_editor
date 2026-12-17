@@ -47,6 +47,7 @@ class BuildingMapServer(Node):
 
         if map_path.endswith('.building.yaml'):
             self.load_building_yaml(map_path)
+            self._attach_hybrid_floorplans(map_path)
         elif map_path.endswith('.gpkg'):
             self.load_geopackage(map_path)
         elif map_path.endswith('.geojson'):
@@ -323,6 +324,57 @@ class BuildingMapServer(Node):
         # todo: only include images/graphs if they are requested?
         response.building_map = self.map_msg
         return response
+
+
+    def _attach_hybrid_floorplans(self, map_path):
+        """Supply the exported top-left image transform when no drawing exists."""
+        import math
+        from pathlib import Path
+        import yaml
+
+        pending = {level.name: level for level in self.map_msg.levels
+                   if not level.images}
+        if not pending:
+            return
+        path = Path(map_path)
+        root = path.resolve().parent
+        with path.open(encoding='utf-8') as stream:
+            raw = yaml.safe_load(stream)
+        if raw.get('coordinate_system') != 'cartesian_meters':
+            return
+        for name, cfg in raw.get('levels', {}).items():
+            level = pending.get(str(name))
+            if level is None or not isinstance(cfg, dict):
+                continue
+            layers = cfg.get('layers')
+            if not isinstance(layers, dict):
+                continue
+            layer = layers.get('hybrid_floorplan')
+            if not isinstance(layer, dict) or not layer.get('visible', True):
+                continue
+            try:
+                src = (root / layer['filename']).resolve()
+                if root not in src.parents or src.suffix.lower() != '.png':
+                    raise ValueError('expected a PNG inside the map directory')
+                transform = layer['transform']
+                vals = [float(transform[k]) for k in
+                        ('scale', 'translation_x', 'translation_y', 'yaw')]
+                if not all(map(math.isfinite, vals)) or vals[0] <= 0:
+                    raise ValueError('invalid layer transform')
+                data = src.read_bytes()
+                if not data.startswith(bytes.fromhex('89504e470d0a1a0a')):
+                    raise ValueError('invalid PNG header')
+                image = AffineImage()
+                image.name = src.stem
+                image.encoding = 'png'
+                image.scale, image.x_offset, image.y_offset, image.yaw = vals
+                image.data = data
+                level.images.append(image)
+                self.get_logger().info(
+                    f'Hybrid floorplan {name}: {src}, {len(data)} bytes, '
+                    f'{image.scale} m/px, top left ({vals[1]}, {vals[2]})')
+            except (KeyError, OSError, TypeError, ValueError, OverflowError) as err:
+                self.get_logger().error(f'Hybrid floorplan {name}: {err}')
 
 
 def main():
